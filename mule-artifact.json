@@ -1,0 +1,11 @@
+{
+  "name": "mule4-cloudhub2-starter",
+  "minMuleVersion": "4.9.0",
+  "javaSpecificationVersions": [
+    "17"
+  ],
+  "configs": [
+    "mule4-cloudhub2-starter.xml",
+    "global.xml"
+  ]
+}

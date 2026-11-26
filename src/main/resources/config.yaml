@@ -1,0 +1,18 @@
+# ============================================================
+# Application Configuration
+# Property values here are defaults for local development.
+# CloudHub 2.0 will override these via its Application Properties
+# panel or via the mule-maven-plugin <properties> block in pom.xml.
+# ============================================================
+
+# HTTP Listener
+http:
+  listener:
+    host: "0.0.0.0"
+    port: "8081"
+
+# Application metadata
+app:
+  name: "mule4-cloudhub2-starter"
+  version: "1.0.0-SNAPSHOT"
+  environment: "local"

@@ -1,0 +1,108 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns="http://www.mulesoft.org/schema/mule/core"
+      xmlns:http="http://www.mulesoft.org/schema/mule/http"
+      xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:schemaLocation="
+        http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+        http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd">
+
+    <!-- ================================================================
+         Configuration Properties
+         Loads config.yaml from src/main/resources.
+         Properties can be overridden at deploy time via CloudHub 2.0
+         application properties or -D flags.
+         ================================================================ -->
+    <configuration-properties
+        doc:name="Configuration Properties"
+        doc:id="cf-props-01"
+        file="config.yaml"/>
+
+    <!-- ================================================================
+         HTTP Listener Global Configuration
+         Uses property placeholders resolved from config.yaml.
+         CloudHub 2.0 injects http.listener.host=0.0.0.0
+         and http.listener.port=8081 at runtime.
+         ================================================================ -->
+    <http:listener-config
+        name="HTTP_Listener_config"
+        doc:name="HTTP Listener Config"
+        doc:id="http-listener-config-01">
+        <http:listener-connection
+            host="${http.listener.host}"
+            port="${http.listener.port}"/>
+    </http:listener-config>
+
+    <!-- ================================================================
+         Global Error Handler
+         Catches all unhandled errors, logs them, and returns a
+         structured JSON error response with HTTP 500.
+         Reference this in each flow via errorHandlerRef attribute.
+         ================================================================ -->
+    <error-handler
+        name="global-error-handler"
+        doc:name="Global Error Handler"
+        doc:id="global-error-handler-01">
+
+        <!-- Handles HTTP 400 Bad Request style errors -->
+        <on-error-propagate
+            type="HTTP:BAD_REQUEST, MULE:EXPRESSION"
+            doc:name="On Bad Request Error"
+            doc:id="on-error-bad-request-01"
+            enableNotifications="true"
+            logException="true">
+            <logger
+                doc:name="Bad Request Logger"
+                doc:id="logger-bad-request-01"
+                level="WARN"
+                message='#["[400] Bad Request - " ++ (error.description default "Invalid request") ++ " | CorrelationId: " ++ correlationId]'/>
+            <set-variable
+                doc:name="Set HTTP Status 400"
+                doc:id="set-var-status-400-01"
+                variableName="httpStatus"
+                value="400"/>
+            <set-payload
+                doc:name="Set 400 Error Response"
+                doc:id="set-payload-400-01"
+                value='#[output application/json --- {
+                    "status": "error",
+                    "httpStatus": 400,
+                    "errorType": (error.errorType.identifier default "BAD_REQUEST"),
+                    "message": (error.description default "Bad request"),
+                    "correlationId": correlationId,
+                    "timestamp": now() as String {format: "yyyy-MM-dd HH:mm:ss"}
+                }]'/>
+        </on-error-propagate>
+
+        <!-- Handles all other unexpected errors with HTTP 500 -->
+        <on-error-propagate
+            type="ANY"
+            doc:name="On Any Error"
+            doc:id="on-error-any-01"
+            enableNotifications="true"
+            logException="true">
+            <logger
+                doc:name="Unexpected Error Logger"
+                doc:id="logger-unexpected-error-01"
+                level="ERROR"
+                message='#["[500] Unexpected error - " ++ (error.description default "Unknown error") ++ " | ErrorType: " ++ (error.errorType.identifier default "UNKNOWN") ++ " | CorrelationId: " ++ correlationId]'/>
+            <set-variable
+                doc:name="Set HTTP Status 500"
+                doc:id="set-var-status-500-01"
+                variableName="httpStatus"
+                value="500"/>
+            <set-payload
+                doc:name="Set 500 Error Response"
+                doc:id="set-payload-500-01"
+                value='#[output application/json --- {
+                    "status": "error",
+                    "httpStatus": 500,
+                    "errorType": (error.errorType.identifier default "UNKNOWN"),
+                    "message": "An unexpected error occurred. Please contact support.",
+                    "correlationId": correlationId,
+                    "timestamp": now() as String {format: "yyyy-MM-dd HH:mm:ss"}
+                }]'/>
+        </on-error-propagate>
+    </error-handler>
+
+</mule>

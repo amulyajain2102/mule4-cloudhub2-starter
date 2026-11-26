@@ -1,0 +1,156 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns="http://www.mulesoft.org/schema/mule/core"
+      xmlns:http="http://www.mulesoft.org/schema/mule/http"
+      xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:schemaLocation="
+        http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+        http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd">
+
+    <!-- ================================================================
+         FLOW: health-check-flow
+         GET /api/health
+         Returns application health status. Used by CloudHub 2.0
+         health probes and monitoring tools.
+         ================================================================ -->
+    <flow name="health-check-flow" doc:name="health-check-flow" doc:id="health-check-flow-01">
+        <http:listener
+            doc:name="GET /api/health"
+            doc:id="listener-health-01"
+            config-ref="HTTP_Listener_config"
+            path="/api/health"
+            allowedMethods="GET">
+            <http:response statusCode="200">
+                <http:headers>
+                    <![CDATA[#[{'Content-Type': 'application/json'}]]]>
+                </http:headers>
+            </http:response>
+        </http:listener>
+
+        <logger
+            doc:name="Health Check Request"
+            doc:id="logger-health-req-01"
+            level="DEBUG"
+            message='#["[health-check-flow] GET /api/health called | CorrelationId: " ++ correlationId]'/>
+
+        <set-payload
+            doc:name="Build Health Response"
+            doc:id="set-payload-health-01"
+            value='#[output application/json --- {
+                "status": "UP",
+                "application": "mule4-cloudhub2-starter",
+                "version": "1.0.0-SNAPSHOT",
+                "timestamp": now() as String {format: "yyyy-MM-dd HH:mm:ss"},
+                "correlationId": correlationId
+            }]'/>
+
+        <logger
+            doc:name="Health Check Response"
+            doc:id="logger-health-res-01"
+            level="INFO"
+            message='#["[health-check-flow] Health check OK | CorrelationId: " ++ correlationId]'/>
+
+        <error-handler ref="global-error-handler" doc:name="Ref Global Error Handler" doc:id="error-handler-ref-health-01"/>
+    </flow>
+
+    <!-- ================================================================
+         FLOW: process-request-flow
+         POST /api/process
+         Accepts a JSON payload, validates it, and returns a
+         processed response. Demonstrates a typical API pattern.
+         ================================================================ -->
+    <flow name="process-request-flow" doc:name="process-request-flow" doc:id="process-request-flow-01">
+        <http:listener
+            doc:name="POST /api/process"
+            doc:id="listener-process-01"
+            config-ref="HTTP_Listener_config"
+            path="/api/process"
+            allowedMethods="POST">
+            <http:response statusCode="200">
+                <http:headers>
+                    <![CDATA[#[{'Content-Type': 'application/json'}]]]>
+                </http:headers>
+            </http:response>
+            <http:error-response statusCode="#[vars.httpStatus default 500]">
+                <http:headers>
+                    <![CDATA[#[{'Content-Type': 'application/json'}]]]>
+                </http:headers>
+            </http:error-response>
+        </http:listener>
+
+        <logger
+            doc:name="Log Incoming Request"
+            doc:id="logger-process-req-01"
+            level="INFO"
+            message='#["[process-request-flow] Received POST /api/process | CorrelationId: " ++ correlationId]'/>
+
+        <!-- Validate that Content-Type is application/json -->
+        <choice doc:name="Validate Content-Type" doc:id="choice-content-type-01">
+            <when expression='#[attributes.headers."content-type" contains "application/json"]'>
+                <flow-ref
+                    doc:name="Call Process Sub-Flow"
+                    doc:id="flow-ref-process-01"
+                    name="process-business-logic-sub-flow"/>
+            </when>
+            <otherwise>
+                <set-variable
+                    doc:name="Set HTTP Status 415"
+                    doc:id="set-var-415-01"
+                    variableName="httpStatus"
+                    value="415"/>
+                <set-payload
+                    doc:name="Unsupported Media Type Response"
+                    doc:id="set-payload-415-01"
+                    value='#[output application/json --- {
+                        "status": "error",
+                        "httpStatus": 415,
+                        "message": "Unsupported Media Type. Use application/json.",
+                        "correlationId": correlationId
+                    }]'/>
+            </otherwise>
+        </choice>
+
+        <logger
+            doc:name="Log Response"
+            doc:id="logger-process-res-01"
+            level="INFO"
+            message='#["[process-request-flow] Response sent | CorrelationId: " ++ correlationId]'/>
+
+        <error-handler ref="global-error-handler" doc:name="Ref Global Error Handler" doc:id="error-handler-ref-process-01"/>
+    </flow>
+
+    <!-- ================================================================
+         SUB-FLOW: process-business-logic-sub-flow
+         Contains core business logic, keeping the main flow clean
+         and testable in isolation.
+         ================================================================ -->
+    <sub-flow name="process-business-logic-sub-flow" doc:name="process-business-logic-sub-flow"
+              doc:id="sub-flow-business-logic-01">
+        <logger
+            doc:name="Log Business Logic Start"
+            doc:id="logger-biz-start-01"
+            level="DEBUG"
+            message='#["[process-business-logic-sub-flow] Processing payload | CorrelationId: " ++ correlationId]'/>
+
+        <!-- Transform: enrich the incoming payload with metadata -->
+        <set-payload
+            doc:name="Transform and Enrich Payload"
+            doc:id="set-payload-transform-01"
+            value='#[output application/json --- {
+                "status": "success",
+                "processedAt": now() as String {format: "yyyy-MM-dd HH:mm:ss"},
+                "correlationId": correlationId,
+                "result": {
+                    "inputReceived": true,
+                    "data": payload
+                }
+            }]'/>
+
+        <logger
+            doc:name="Log Business Logic Complete"
+            doc:id="logger-biz-end-01"
+            level="DEBUG"
+            message='#["[process-business-logic-sub-flow] Processing complete | CorrelationId: " ++ correlationId]'/>
+    </sub-flow>
+
+</mule>

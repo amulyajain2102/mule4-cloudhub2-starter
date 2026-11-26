@@ -1,0 +1,188 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns="http://www.mulesoft.org/schema/mule/core"
+      xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+      xmlns:munit="http://www.mulesoft.org/schema/mule/munit"
+      xmlns:munit-tools="http://www.mulesoft.org/schema/mule/munit-tools"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:schemaLocation="
+        http://www.mulesoft.org/schema/mule/core         http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+        http://www.mulesoft.org/schema/mule/munit        http://www.mulesoft.org/schema/mule/munit/current/mule-munit.xsd
+        http://www.mulesoft.org/schema/mule/munit-tools  http://www.mulesoft.org/schema/mule/munit-tools/current/mule-munit-tools.xsd">
+
+    <munit:config name="mule4-cloudhub2-starter-test-suite.xml" doc:name="MUnit Config"/>
+
+    <!-- ================================================================
+         TEST 1: health-check-flow — happy path
+         Verifies the flow returns a JSON payload with status=UP.
+         The HTTP listener is bypassed by MUnit; the flow body runs directly.
+         ================================================================ -->
+    <munit:test
+        name="health-check-flow-success-test"
+        description="Verify health-check-flow returns JSON with status=UP, application name, timestamp, and correlationId">
+
+        <munit:execution>
+            <flow-ref name="health-check-flow" doc:name="Invoke health-check-flow"/>
+        </munit:execution>
+
+        <munit:validation>
+            <munit-tools:assert-that
+                doc:name="Assert status is UP"
+                expression="#[output application/java --- payload.status]"
+                is="#[MunitTools::equalTo('UP')]"
+                message="Health check status should be UP"/>
+
+            <munit-tools:assert-that
+                doc:name="Assert application name"
+                expression="#[output application/java --- payload.application]"
+                is="#[MunitTools::equalTo('mule4-cloudhub2-starter')]"
+                message="Application name should be mule4-cloudhub2-starter"/>
+
+            <munit-tools:assert-that
+                doc:name="Assert timestamp is not null"
+                expression="#[output application/java --- payload.timestamp]"
+                is="#[MunitTools::notNullValue()]"
+                message="Timestamp should not be null"/>
+
+            <munit-tools:assert-that
+                doc:name="Assert correlationId is not null"
+                expression="#[output application/java --- payload.correlationId]"
+                is="#[MunitTools::notNullValue()]"
+                message="CorrelationId should be present"/>
+        </munit:validation>
+    </munit:test>
+
+    <!-- ================================================================
+         TEST 2: process-business-logic-sub-flow — happy path
+         Verifies the sub-flow wraps input in a success response envelope.
+         ================================================================ -->
+    <munit:test
+        name="process-business-logic-sub-flow-success-test"
+        description="Verify business logic sub-flow wraps payload with status=success and preserves input data">
+
+        <munit:behavior>
+            <munit-tools:set-event doc:name="Set JSON Input Payload">
+                <munit-tools:payload value='#[{"name": "MuleSoft", "value": 42}]'/>
+            </munit-tools:set-event>
+        </munit:behavior>
+
+        <munit:execution>
+            <flow-ref name="process-business-logic-sub-flow" doc:name="Invoke business logic sub-flow"/>
+        </munit:execution>
+
+        <munit:validation>
+            <munit-tools:assert-that
+                doc:name="Assert status is success"
+                expression="#[output application/java --- payload.status]"
+                is="#[MunitTools::equalTo('success')]"
+                message="Status should be success"/>
+
+            <munit-tools:assert-that
+                doc:name="Assert processedAt is not null"
+                expression="#[output application/java --- payload.processedAt]"
+                is="#[MunitTools::notNullValue()]"
+                message="processedAt timestamp should be present"/>
+
+            <munit-tools:assert-that
+                doc:name="Assert result.inputReceived is true"
+                expression="#[output application/java --- payload.result.inputReceived]"
+                is="#[MunitTools::equalTo(true)]"
+                message="result.inputReceived should be true"/>
+
+            <munit-tools:assert-that
+                doc:name="Assert result.data is not null"
+                expression="#[output application/java --- payload.result.data]"
+                is="#[MunitTools::notNullValue()]"
+                message="result.data should contain the original payload"/>
+        </munit:validation>
+    </munit:test>
+
+    <!-- ================================================================
+         TEST 3: process-business-logic-sub-flow — empty object payload
+         Verifies graceful handling of an empty object payload.
+         ================================================================ -->
+    <munit:test
+        name="process-business-logic-sub-flow-empty-payload-test"
+        description="Verify business logic sub-flow handles an empty object payload without throwing an error">
+
+        <munit:behavior>
+            <munit-tools:set-event doc:name="Set Empty Object Payload">
+                <munit-tools:payload value="#[{}]"/>
+            </munit-tools:set-event>
+        </munit:behavior>
+
+        <munit:execution>
+            <flow-ref name="process-business-logic-sub-flow" doc:name="Invoke business logic sub-flow with empty payload"/>
+        </munit:execution>
+
+        <munit:validation>
+            <munit-tools:assert-that
+                doc:name="Assert status is still success for empty payload"
+                expression="#[output application/java --- payload.status]"
+                is="#[MunitTools::equalTo('success')]"
+                message="Status should still be success even with empty input"/>
+        </munit:validation>
+    </munit:test>
+
+    <!-- ================================================================
+         TEST 4: process-request-flow — valid Content-Type (application/json)
+         Verifies that a POST with application/json routes to business logic.
+         ================================================================ -->
+    <munit:test
+        name="process-request-flow-valid-content-type-test"
+        description="Verify process-request-flow routes to business logic when Content-Type is application/json">
+
+        <munit:behavior>
+            <munit-tools:set-event doc:name="Set POST Event with application/json">
+                <munit-tools:payload value='#[{"id": "REQ-001", "action": "process"}]'/>
+                <munit-tools:attributes value='#[{headers: {"content-type": "application/json"}}]'/>
+            </munit-tools:set-event>
+        </munit:behavior>
+
+        <munit:execution>
+            <flow-ref name="process-request-flow" doc:name="Invoke process-request-flow with JSON content-type"/>
+        </munit:execution>
+
+        <munit:validation>
+            <munit-tools:assert-that
+                doc:name="Assert status is success for valid content-type"
+                expression="#[output application/java --- payload.status]"
+                is="#[MunitTools::equalTo('success')]"
+                message="Valid content-type should route to business logic and return success"/>
+        </munit:validation>
+    </munit:test>
+
+    <!-- ================================================================
+         TEST 5: process-request-flow — invalid Content-Type
+         Verifies that a POST with wrong Content-Type returns 415 response.
+         ================================================================ -->
+    <munit:test
+        name="process-request-flow-invalid-content-type-test"
+        description="Verify process-request-flow returns 415 error when Content-Type is not application/json">
+
+        <munit:behavior>
+            <munit-tools:set-event doc:name="Set POST Event with text/plain">
+                <munit-tools:payload value="#['plain text body']"/>
+                <munit-tools:attributes value='#[{headers: {"content-type": "text/plain"}}]'/>
+            </munit-tools:set-event>
+        </munit:behavior>
+
+        <munit:execution>
+            <flow-ref name="process-request-flow" doc:name="Invoke process-request-flow with text/plain content-type"/>
+        </munit:execution>
+
+        <munit:validation>
+            <munit-tools:assert-equals
+                doc:name="Assert httpStatus variable is 415"
+                actual="#[vars.httpStatus]"
+                expected="#[415]"
+                message="Unsupported media type should set httpStatus=415"/>
+
+            <munit-tools:assert-that
+                doc:name="Assert status is error"
+                expression="#[output application/java --- payload.status]"
+                is="#[MunitTools::equalTo('error')]"
+                message="Invalid content-type response status should be error"/>
+        </munit:validation>
+    </munit:test>
+
+</mule>

@@ -1,0 +1,49 @@
+# ============================================================
+# Mule 4 / Maven .gitignore
+# ============================================================
+
+# Maven build output
+target/
+*.jar
+*.war
+
+# Mule runtime data (generated at runtime — never commit)
+.mule/
+.repository/
+
+# IDE files
+.classpath
+.project
+.settings/
+*.iml
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Credentials and secrets — NEVER commit
+*.key
+*.pem
+*.p12
+*.jks
+*.properties.enc
+**/secure-*.yaml
+**/secured-*.yaml
+
+# Log files
+*.log
+logs/
+
+# SonarQube scanner cache
+.sonar/
+
+# MUnit coverage reports (regenerated on each build)
+target/site/munit/
+
+# Anypoint Studio project metadata
+.mule/
